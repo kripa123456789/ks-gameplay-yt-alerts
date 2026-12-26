@@ -1,0 +1,10 @@
+[
+  {
+    "name": "KS Gameplay",
+    "channel_id": "UCYWDUbrJEJSHT6WdysBcf7w",
+    "ping_role_id": "1585978602359488537",
+    "message": "🎬 **{channel}** just posted a new video!",
+    "short_message": "📱 **{channel}** just posted a new Short!",
+    "enabled": true
+  }
+]
