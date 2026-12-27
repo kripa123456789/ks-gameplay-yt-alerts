@@ -2,9 +2,9 @@ name: YouTube to Discord Alerts
 
 on:
   schedule:
-    # Runs automatically every 10 minutes, 24/7, free on GitHub servers
+    # Backup schedule (GitHub free crons can be delayed 3-7 hours; pair with cron-job.org for exact 10-min checks)
     - cron: "*/10 * * * *"
-  workflow_dispatch: # Allows manual one-click test runs
+  workflow_dispatch: # Allows manual runs and exact-interval triggers via cron-job.org
 
 permissions:
   contents: write
@@ -21,9 +21,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Check YouTube RSS and post new videos to Discord
+      - name: Check YouTube RSS and post new videos to Discord (+ optional Facebook Page)
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
+          FACEBOOK_ACCESS_TOKEN: ${{ secrets.FACEBOOK_ACCESS_TOKEN }}
         run: python check_youtube.py
 
       - name: Save updated state.json
