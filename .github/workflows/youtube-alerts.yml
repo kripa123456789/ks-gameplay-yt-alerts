@@ -2,12 +2,16 @@ name: YouTube to Discord Alerts
 
 on:
   schedule:
-    # Backup schedule (GitHub free crons can be delayed 3-7 hours; pair with cron-job.org for exact 10-min checks)
-    - cron: "*/10 * * * *"
-  workflow_dispatch: # Allows manual runs and exact-interval triggers via cron-job.org
+    # Backup only (GitHub free crons delay 3-7h; cron-job.org calls workflow_dispatch every 5-10 min)
+    - cron: "*/30 * * * *"
+  workflow_dispatch: # Exact 5-10 min trigger target for cron-job.org
 
 permissions:
   contents: write
+
+concurrency:
+  group: youtube-alerts
+  cancel-in-progress: false
 
 jobs:
   check-youtube:
