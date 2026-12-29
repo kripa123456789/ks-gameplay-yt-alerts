@@ -1,5 +1,5 @@
 """
-Free, ad-free YouTube -> Discord Webhook (+ optional Facebook Page) poster.
+Free, ad-free YouTube -> Discord Webhook (+ optional Telegram Channel & Facebook Page) poster.
 Zero external dependencies — designed for GitHub Actions.
 
 Usage:
@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import sys
@@ -132,6 +133,41 @@ def resolve_facebook_page_token(page_id: str, token: str) -> str:
     return token
 
 
+def post_telegram(bot_token: str, chat_id: str, text_html: str) -> None:
+    """Send an HTML message to a Telegram channel via Bot API (never log bot_token)."""
+    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+    payload = {
+        "chat_id": chat_id,
+        "text": text_html,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": False,
+    }
+    data = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=data,
+        headers={
+            "Content-Type": "application/json",
+            "User-Agent": "KSGameplayAlerts/1.0",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=25) as resp:
+            res = json.loads(resp.read().decode("utf-8"))
+            if res.get("ok"):
+                msg_id = (res.get("result") or {}).get("message_id")
+                print(f"  + Posted to Telegram (message_id: {msg_id})")
+            else:
+                print(f"  ! Telegram API returned ok=false: {str(res.get('description', ''))[:200]}")
+    except urllib.error.HTTPError as e:
+        body = e.read().decode("utf-8", errors="replace")
+        print(f"  ! Telegram post failed (HTTP {e.code}): {body[:200]}")
+    except Exception as e:
+        # Avoid echoing URLs containing bot tokens
+        print(f"  ! Telegram post error ({type(e).__name__})")
+
+
 def post_facebook_page(page_id: str, access_token: str, message: str, link: str) -> None:
     page_token = resolve_facebook_page_token(page_id, access_token)
     url = f"https://graph.facebook.com/{FB_GRAPH_VERSION}/{page_id}/feed"
@@ -159,7 +195,7 @@ def post_facebook_page(page_id: str, access_token: str, message: str, link: str)
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Post new YouTube videos to Discord & optional Facebook Page.")
+    parser = argparse.ArgumentParser(description="Post new YouTube videos to Discord, optional Telegram & Facebook Page.")
     parser.add_argument("--dry-run", action="store_true", help="Print actions without posting or saving state.")
     parser.add_argument("--seed", action="store_true", help="Save all currently visible video IDs as seen without posting.")
     args = parser.parse_args()
@@ -168,13 +204,16 @@ def main() -> None:
     state: dict[str, list[str]] = load_json(STATE_FILE, {})
 
     default_webhook = os.environ.get("DISCORD_WEBHOOK_URL", "").strip()
+    tg_bot_token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
+    tg_chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
+    tg_enabled = bool(tg_bot_token and tg_chat_id)
     fb_page_id = os.environ.get("FACEBOOK_PAGE_ID", "").strip()
     fb_access_token = os.environ.get("FACEBOOK_ACCESS_TOKEN", "").strip()
     fb_enabled = bool(fb_page_id and fb_access_token)
 
-    if not args.dry_run and not args.seed and not default_webhook and not fb_enabled:
+    if not args.dry_run and not args.seed and not default_webhook and not tg_enabled and not fb_enabled:
         if not any(os.environ.get(ch.get("webhook_env", ""), "").strip() for ch in channels):
-            sys.exit("ERROR: Neither DISCORD_WEBHOOK_URL nor Facebook secrets are set.")
+            sys.exit("ERROR: None of Discord, Telegram, or Facebook secrets are set.")
 
     changed = False
     posted_count = 0
@@ -225,15 +264,32 @@ def main() -> None:
             fb_prefix = "📱 New Short" if entry["is_short"] else "🎬 New Video"
             fb_message = f"{fb_prefix}: {entry['title']}\n\nWatch now 👇\n{entry['url']}"
 
+            tg_prefix = "📱 New Short" if entry["is_short"] else "🎬 New Video"
+            safe_ch = html.escape(name)
+            safe_title = html.escape(entry["title"])
+            safe_url = html.escape(entry["url"], quote=True)
+            tg_message = (
+                f"<b>{tg_prefix} on {safe_ch}!</b>\n"
+                f"{safe_title}\n\n"
+                f"{safe_url}"
+            )
+
             if args.dry_run:
                 print(f"[DRY RUN] Would post for {name}: {entry['title']} -> {entry['url']}")
-                print(f"          Discord: YES | Facebook Page: {'YES' if fb_enabled else 'SKIP (secrets not set yet)'}")
+                print(
+                    f"          Discord: YES | Telegram: {'YES' if tg_enabled else 'SKIP (secrets not set yet)'} "
+                    f"| Facebook Page: {'YES' if fb_enabled else 'SKIP (secrets not set yet)'}"
+                )
                 continue
 
             posted_any = False
             if webhook_url:
                 post_discord_webhook(webhook_url, name, discord_content, avatar_url=avatar_url)
                 print(f"+ Posted to Discord: {name} — {entry['title']}")
+                posted_any = True
+
+            if tg_enabled and ch.get("telegram_enabled", True):
+                post_telegram(tg_bot_token, tg_chat_id, tg_message)
                 posted_any = True
 
             if fb_enabled and ch.get("facebook_enabled", True):

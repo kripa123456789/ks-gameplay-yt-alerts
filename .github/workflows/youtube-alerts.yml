@@ -25,9 +25,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Check YouTube RSS and post new videos to Discord (+ optional Facebook Page)
+      - name: Check YouTube RSS and post new videos to Discord (+ optional Telegram & Facebook Page)
         env:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           FACEBOOK_PAGE_ID: ${{ secrets.FACEBOOK_PAGE_ID }}
           FACEBOOK_ACCESS_TOKEN: ${{ secrets.FACEBOOK_ACCESS_TOKEN }}
         run: python check_youtube.py
