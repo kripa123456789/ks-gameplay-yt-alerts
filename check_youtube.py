@@ -86,7 +86,7 @@ def post_discord_webhook(
     payload: dict[str, Any] = {
         "username": username,
         "content": content,
-        "allowed_mentions": {"parse": ["roles"]},
+        "allowed_mentions": {"parse": ["everyone", "roles"]},
     }
     if avatar_url:
         payload["avatar_url"] = avatar_url
@@ -218,7 +218,8 @@ def main() -> None:
             if not template:
                 template = "🎬 **{channel}** just posted a new video!"
             header = template.format(channel=name, title=entry["title"])
-            ping = f"<@&{ping_role_id}> " if ping_role_id else ""
+            ping_everyone = bool(ch.get("ping_everyone", False))
+            ping = "@everyone " if ping_everyone else (f"<@&{ping_role_id}> " if ping_role_id else "")
             discord_content = f"{ping}{header}\n{entry['url']}"
 
             fb_prefix = "📱 New Short" if entry["is_short"] else "🎬 New Video"
